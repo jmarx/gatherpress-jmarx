@@ -230,6 +230,7 @@ class Test_Abilities extends Base {
 		);
 		$this->assertNotEmpty( $events[0]['start'], 'Failed to assert that a start datetime is present.' );
 		$this->assertNotEmpty( $events[0]['timezone'], 'Failed to assert that a timezone is present.' );
+		$this->assertSame( '', $events[0]['venue'], 'Failed to assert an empty venue for an event without one.' );
 	}
 
 	/**

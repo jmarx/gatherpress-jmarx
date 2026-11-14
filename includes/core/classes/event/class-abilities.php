@@ -16,6 +16,8 @@ namespace GatherPress\Core\Event;
 defined( 'ABSPATH' ) || exit; // @codeCoverageIgnore
 
 use GatherPress\Core\Traits\Singleton;
+use GatherPress\Core\Venue\Setup as Venue_Setup;
+use WP_Post;
 
 /**
  * Class Abilities.
@@ -30,7 +32,8 @@ use GatherPress\Core\Traits\Singleton;
  *     url: string,
  *     start: string,
  *     end: string,
- *     timezone: string
+ *     timezone: string,
+ *     venue: string
  * }
  */
 final class Abilities {
@@ -162,6 +165,10 @@ final class Abilities {
 								'type'        => 'string',
 								'description' => __( 'The event\'s timezone, e.g. America/New_York.', 'gatherpress' ),
 							),
+							'venue'    => array(
+								'type'        => 'string',
+								'description' => __( 'The venue name, or empty when the event has no published venue.', 'gatherpress' ),
+							),
 						),
 					),
 				),
@@ -216,7 +223,8 @@ final class Abilities {
 		)->posts;
 
 		foreach ( $post_ids as $post_id ) {
-			$datetime = ( new Event( $post_id ) )->get_datetime();
+			$event    = new Event( $post_id );
+			$datetime = $event->get_datetime();
 
 			$events[] = array(
 				'id'       => $post_id,
@@ -225,10 +233,31 @@ final class Abilities {
 				'start'    => self::to_iso8601( (string) $datetime['datetime_start_gmt'], (string) $datetime['timezone'] ),
 				'end'      => self::to_iso8601( (string) $datetime['datetime_end_gmt'], (string) $datetime['timezone'] ),
 				'timezone' => $datetime['timezone'],
+				'venue'    => self::public_venue_name( $post_id, $event ),
 			);
 		}
 
 		return $events;
+	}
+
+	/**
+	 * The event's venue name, or '' when it has none or the venue isn't published.
+	 * This listing is public, so a draft venue's name is never shown.
+	 *
+	 * @since 0.37.0
+	 *
+	 * @param int   $post_id Event post ID.
+	 * @param Event $event   Event.
+	 * @return string
+	 */
+	private static function public_venue_name( int $post_id, Event $event ): string {
+		$venue_post = Venue_Setup::get_instance()->get_venue_post_from_event_post_id( $post_id );
+
+		if ( $venue_post instanceof WP_Post && 'publish' !== $venue_post->post_status ) {
+			return '';
+		}
+
+		return (string) ( $event->get_venue_information()['name'] ?? '' );
 	}
 
 	/**
