@@ -148,9 +148,20 @@ final class Abilities {
 							'id'       => array( 'type' => 'integer' ),
 							'title'    => array( 'type' => 'string' ),
 							'url'      => array( 'type' => 'string' ),
-							'start'    => array( 'type' => 'string' ),
-							'end'      => array( 'type' => 'string' ),
-							'timezone' => array( 'type' => 'string' ),
+							'start'    => array(
+								'type'        => 'string',
+								'format'      => 'date-time',
+								'description' => __( 'When the event starts: ISO 8601 in the event\'s timezone, with its UTC offset (e.g. 2026-11-21T19:00:00-05:00).', 'gatherpress' ),
+							),
+							'end'      => array(
+								'type'        => 'string',
+								'format'      => 'date-time',
+								'description' => __( 'When the event ends: ISO 8601 in the event\'s timezone, with its UTC offset.', 'gatherpress' ),
+							),
+							'timezone' => array(
+								'type'        => 'string',
+								'description' => __( 'The event\'s timezone, e.g. America/New_York.', 'gatherpress' ),
+							),
 						),
 					),
 				),
@@ -211,12 +222,44 @@ final class Abilities {
 				'id'       => $post_id,
 				'title'    => get_the_title( $post_id ),
 				'url'      => (string) get_permalink( $post_id ),
-				'start'    => $datetime['datetime_start_gmt'],
-				'end'      => $datetime['datetime_end_gmt'],
+				'start'    => self::to_iso8601( (string) $datetime['datetime_start_gmt'], (string) $datetime['timezone'] ),
+				'end'      => self::to_iso8601( (string) $datetime['datetime_end_gmt'], (string) $datetime['timezone'] ),
 				'timezone' => $datetime['timezone'],
 			);
 		}
 
 		return $events;
+	}
+
+	/**
+	 * A stored UTC datetime as ISO 8601 in the event's timezone, with its offset.
+	 *
+	 * Plain UTC times next to a timezone name read as local times (midnight UTC
+	 * on the 22nd looks like midnight in New York); the offset makes them exact.
+	 *
+	 * @since 0.37.0
+	 *
+	 * @param string $gmt      Datetime in UTC, Y-m-d H:i:s.
+	 * @param string $timezone Event timezone: a name or an offset like +00:00.
+	 * @return string ISO 8601 datetime, or '' when there is none.
+	 */
+	private static function to_iso8601( string $gmt, string $timezone ): string {
+		if ( '' === $gmt ) {
+			return '';
+		}
+
+		try {
+			$zone = new \DateTimeZone( '' !== $timezone ? $timezone : 'UTC' );
+		} catch ( \Exception $e ) {
+			$zone = new \DateTimeZone( 'UTC' );
+		}
+
+		try {
+			$utc = new \DateTimeImmutable( $gmt, new \DateTimeZone( 'UTC' ) );
+		} catch ( \Exception $e ) {
+			return '';
+		}
+
+		return $utc->setTimezone( $zone )->format( DATE_ATOM );
 	}
 }

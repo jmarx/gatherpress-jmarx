@@ -9,6 +9,8 @@
 namespace GatherPress\Tests\Core\Event;
 
 use DateTime;
+use DateTimeImmutable;
+use DateTimeZone;
 use GatherPress\Core\Event\Abilities;
 use GatherPress\Core\Event\Event;
 use GatherPress\Tests\Base;
@@ -228,6 +230,45 @@ class Test_Abilities extends Base {
 		);
 		$this->assertNotEmpty( $events[0]['start'], 'Failed to assert that a start datetime is present.' );
 		$this->assertNotEmpty( $events[0]['timezone'], 'Failed to assert that a timezone is present.' );
+	}
+
+	/**
+	 * Start and end come back as ISO 8601 in the event's own timezone, with its
+	 * offset, so a 7 pm New York event can't be read as midnight UTC labeled New York.
+	 *
+	 * @covers ::get_upcoming_events
+	 * @covers ::to_iso8601
+	 *
+	 * @return void
+	 */
+	public function test_get_upcoming_events_returns_times_with_offset(): void {
+		$instance = Abilities::get_instance();
+		$post     = $this->mock->post(
+			array(
+				'post_type'   => 'gatherpress_event',
+				'post_title'  => 'Offset Test',
+				'post_status' => 'publish',
+			)
+		)->get();
+		$event    = new Event( $post->ID );
+		$zone     = new DateTimeZone( 'America/New_York' );
+		$start    = new DateTimeImmutable( 'tomorrow 19:00', $zone );
+		$end      = $start->modify( '+3 hours' );
+
+		$event->save_datetimes(
+			array(
+				'datetime_start' => $start->format( 'Y-m-d H:i:s' ),
+				'datetime_end'   => $end->format( 'Y-m-d H:i:s' ),
+				'timezone'       => 'America/New_York',
+			)
+		);
+
+		$events = $instance->get_upcoming_events( array( 'count' => 1 ) );
+
+		$this->assertSame( $start->format( DATE_ATOM ), $events[0]['start'], 'Failed to assert the start is local time with its offset.' );
+		$this->assertSame( $end->format( DATE_ATOM ), $events[0]['end'], 'Failed to assert the end is local time with its offset.' );
+		$this->assertStringContainsString( 'T19:00:00', $events[0]['start'], 'Failed to assert the start shows the local 7 pm.' );
+		$this->assertSame( 'America/New_York', $events[0]['timezone'], 'Failed to assert the timezone.' );
 	}
 
 	/**
